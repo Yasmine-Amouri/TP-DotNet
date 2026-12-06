@@ -35,3 +35,32 @@ En environnement Development, la validation des scopes du conteneur détecte gé
 
 Le singleton est inadapté ici : les DbContext ne doivent pas être conservés entre plusieurs requêtes web. AddScoped crée MovieService et ses dépendances pour une requête, ce qui aligne leurs durées de vie.
 
+//// Q6 ////
+Identity est placé dans un troisième contexte dédié, AppIdentityDbContext, qui utilise une base distincte (MovieRentalIdentityDb). CatalogDbContext reste responsable du catalogue et RentalDbContext des locations et clients ; les tables AspNet* et leurs migrations ne mélangent donc pas ces responsabilités métier. ApplicationUser.CustomerId est une référence logique vers Customer dans RentalDb : les bases étant séparées, aucune contrainte de clé étrangère SQL ne relie ces deux tables.
+
+//// Q7 ////
+UseAuthentication() doit être placé avant UseAuthorization(). Si l'ordre est inversé, l'autorisation s'exécute avant que le middleware d'authentification ait chargé l'utilisateur depuis son cookie. Une requête vers une ressource protégée peut alors être traitée comme anonyme et déclencher une redirection vers Login. Avec le bon ordre, l'utilisateur connecté est identifié avant la vérification de ses droits.
+
+//// Q8 ////
+L'inscription écrit dans deux bases indépendantes : le client dans RentalDb et le compte dans MovieRentalIdentityDb. Il n'existe pas de transaction SQL locale qui garantisse l'atomicité des deux écritures. Si le compte Identity ne peut pas être créé après la création du client, le client risque de rester sans compte associé.
+
+Deux stratégies sont possibles : une compensation qui supprime le client si la création du compte échoue, ou la création différée du client lors de la première location. La solution implémentée crée immédiatement le client (nom basé sur l'e-mail, avec le premier type d'abonnement configuré), puis crée l'utilisateur Identity avec son CustomerId. En cas d'échec Identity, le service tente de supprimer le client créé et journalise si cette compensation échoue. Cette approche respecte la création à l'inscription demandée et réduit les clients orphelins ; les deux bases ne deviennent toutefois pas atomiques.
+
+//// Seed Identity ////
+Au démarrage, IdentitySeeder crée les rôles Admin et Customer s'ils n'existent pas, puis crée le compte Admin configuré s'il est absent et lui attribue le rôle Admin. L'e-mail est lu dans la configuration (`AdminSeed:Email`), tandis que le mot de passe est lu dans User Secrets (`AdminSeed:Password`) par `IConfiguration`. Il n'est donc pas enregistré dans le code source ni dans un appsettings versionné.
+
+Pour configurer le secret localement depuis le dossier tp4 : `dotnet user-secrets set "AdminSeed:Password" "<mot-de-passe>"`. Le projet déclare un UserSecretsId dans son fichier csproj, ce qui permet à ASP.NET Core de charger ce secret en environnement Development.
+
+//// Q9 ////
+Avec l'authentification par cookie Identity, un utilisateur anonyme qui accède à une action protégée est redirigé vers la page Login (réponse HTTP 302). Un utilisateur connecté mais sans le rôle Admin échoue à l'autorisation de rôle et est redirigé vers la page AccessDenied (HTTP 302). Ces redirections correspondent respectivement à un challenge (sémantique 401) et à un forbid (sémantique 403) ; les pages MVC retournent généralement la redirection du cookie plutôt que le code brut.
+
+//// Q10 ////
+Sans jeton de concurrence, deux clients peuvent lire simultanément IsAvailable = true. Chacun ajoute alors une ligne Rental ; les deux locations peuvent être enregistrées avant que la disponibilité du film ne soit mise à false. Le film est ainsi loué deux fois.
+
+Movie.IsAvailable est marqué [ConcurrencyCheck]. La location met d'abord cette propriété à false et enregistre la modification dans CatalogDbContext. EF Core vérifie dans l'UPDATE que la valeur d'origine est toujours true. Si une autre requête l'a déjà changée, aucune ligne n'est modifiée et EF lève DbUpdateConcurrencyException : le service refuse alors la seconde location sans créer de Rental. Si la création de Rental échoue après la réservation du film, le service tente une compensation en remettant IsAvailable à true.
+
+//// Q11 ////
+Une action vulnérable qui charge uniquement une location par son Id permettrait à un client connecté de modifier l'identifiant dans l'URL et de consulter la location d'un autre client. Cette faille est une IDOR (Insecure Direct Object Reference), aujourd'hui classée comme un contrôle d'accès défaillant.
+
+La correction vérifie la propriété dans le service : la location est recherchée avec son Id et le CustomerId lié à l'utilisateur Identity courant. Si aucune location appartenant à cet utilisateur ne correspond, le service retourne null et le contrôleur répond NotFound. La vérification ne dépend donc jamais d'un CustomerId fourni par le navigateur.
+

@@ -1,0 +1,22 @@
+@model tp4.Models.Movie
+
+@{
+    ViewData["Title"] = "Détails du film";
+}
+
+<h1>@Model.Name</h1>
+<dl class="row">
+    <dt class="col-sm-2">Genre</dt><dd class="col-sm-10">@Model.Genre?.Name</dd>
+    <dt class="col-sm-2">Disponible</dt><dd class="col-sm-10">@(Model.IsAvailable ? "Oui" : "Non")</dd>
+</dl>
+@if (TempData["RentalError"] is string rentalError)
+{
+    <div class="alert alert-danger">@rentalError</div>
+}
+@if (Model.IsAvailable && User.Identity?.IsAuthenticated == true)
+{
+    <form asp-controller="Rental" asp-action="Louer" asp-route-movieId="@Model.Id" method="post">
+        <button type="submit" class="btn btn-primary">Louer</button>
+    </form>
+}
+<a asp-action="Index">Retour à la liste</a>

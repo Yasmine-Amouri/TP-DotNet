@@ -10,13 +10,16 @@ public class MovieService : IMovieService
 {
     private readonly IMovieRepository _movies;
     private readonly IGenericRepository<Genre, CatalogDbContext> _genres;
+    private readonly IUnitOfWork<CatalogDbContext> _unitOfWork;
 
     public MovieService(
         IMovieRepository movies,
-        IGenericRepository<Genre, CatalogDbContext> genres)
+        IGenericRepository<Genre, CatalogDbContext> genres,
+        IUnitOfWork<CatalogDbContext> unitOfWork)
     {
         _movies = movies;
         _genres = genres;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<IReadOnlyList<Movie>> GetMoviesByGenreNameAsync(
@@ -167,5 +170,112 @@ public class MovieService : IMovieService
 
         return await _movies.Query()
             .AllAsync(movie => movie.GenreId != genreId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Movie>> GetAllMoviesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return await _movies.Query()
+            .Include(movie => movie.Genre)
+            .OrderBy(movie => movie.Name)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<Movie?> GetMovieByIdAsync(
+        int movieId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _movies.Query()
+            .Include(movie => movie.Genre)
+            .FirstOrDefaultAsync(movie => movie.Id == movieId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Genre>> GetAllGenresAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return await _genres.Query()
+            .OrderBy(genre => genre.Name)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<Genre?> GetGenreByIdAsync(
+        Guid genreId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _genres.Query()
+            .FirstOrDefaultAsync(genre => genre.Id == genreId, cancellationToken);
+    }
+
+    public async Task CreateMovieAsync(
+        Movie movie,
+        CancellationToken cancellationToken = default)
+    {
+        movie.IsAvailable = true;
+        await _movies.AddAsync(movie, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<bool> UpdateMovieAsync(
+        Movie input,
+        CancellationToken cancellationToken = default)
+    {
+        var movie = await _movies.GetByIdAsync(input.Id, cancellationToken);
+        if (movie is null)
+            return false;
+
+        movie.Name = input.Name;
+        movie.GenreId = input.GenreId;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> DeleteMovieAsync(
+        int movieId,
+        CancellationToken cancellationToken = default)
+    {
+        var movie = await _movies.GetByIdAsync(movieId, cancellationToken);
+        if (movie is null)
+            return false;
+
+        _movies.Remove(movie);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task CreateGenreAsync(
+        Genre genre,
+        CancellationToken cancellationToken = default)
+    {
+        await _genres.AddAsync(genre, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<bool> UpdateGenreAsync(
+        Genre input,
+        CancellationToken cancellationToken = default)
+    {
+        var genre = await _genres.GetByIdAsync(input.Id, cancellationToken);
+        if (genre is null)
+            return false;
+
+        genre.Name = input.Name;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> DeleteGenreAsync(
+        Guid genreId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await CanDeleteGenreAsync(genreId, cancellationToken))
+            return false;
+
+        var genre = await _genres.GetByIdAsync(genreId, cancellationToken);
+        if (genre is null)
+            return false;
+
+        _genres.Remove(genre);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return true;
     }
 }

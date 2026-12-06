@@ -23,4 +23,18 @@ public interface IRentalService
     Task<IReadOnlyList<RentalHistoryItemVm>> GetRentalHistoryAsync(
         int customerId,
         CancellationToken cancellationToken = default);
+
+    Task<RentalOperationResult> RentMovieAsync(
+        int movieId,
+        string identityUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<RentalHistoryItemVm>> GetMyRentalsAsync(
+        string identityUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<RentalHistoryItemVm?> GetRentalDetailsForUserAsync(
+        int rentalId,
+        string identityUserId,
+        CancellationToken cancellationToken = default);
 }

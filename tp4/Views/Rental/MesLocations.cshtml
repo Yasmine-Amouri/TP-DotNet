@@ -1,0 +1,20 @@
+@model IEnumerable<tp4.ViewModels.RentalHistoryItemVm>
+
+@{
+    ViewData["Title"] = "Mes locations";
+}
+
+<h1>Mes locations</h1>
+<table class="table">
+    <thead><tr><th>Film</th><th>Date</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var rental in Model)
+    {
+        <tr>
+            <td>@rental.MovieTitle</td>
+            <td>@rental.RentedAt.ToLocalTime().ToString("g")</td>
+            <td><a asp-action="Details" asp-route-id="@rental.RentalId">Détails</a></td>
+        </tr>
+    }
+    </tbody>
+</table>

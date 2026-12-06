@@ -1,0 +1,29 @@
+@model IEnumerable<tp4.Models.Genre>
+
+@{
+    ViewData["Title"] = "Genres";
+}
+
+<h1>Genres</h1>
+@if (User.IsInRole("Admin"))
+{
+    <p><a asp-action="Create" class="btn btn-primary">Ajouter un genre</a></p>
+}
+<table class="table">
+    <thead><tr><th>Nom</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var genre in Model)
+    {
+        <tr>
+            <td>@genre.Name</td>
+            <td>
+                @if (User.IsInRole("Admin"))
+                {
+                    <a asp-action="Edit" asp-route-id="@genre.Id">Modifier</a>
+                    <span> | </span><a asp-action="Delete" asp-route-id="@genre.Id">Supprimer</a>
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
