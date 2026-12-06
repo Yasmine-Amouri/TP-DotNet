@@ -1,0 +1,13 @@
+//// Q1 ////
+Le repository générique a besoin d’un contexte EF Core pour accéder aux données. Si ce contexte est déclaré simplement comme DbContext, l’injection de dépendances ne sait pas choisir entre CatalogDbContext et RentalDbContext.
+La solution consiste à préciser le contexte là où le type du repository est utilisé. Par exemple, un repository de films reçoit le type IGenericRepository<Movie, CatalogDbContext> ; un repository de locations reçoit IGenericRepository<Rental, RentalDbContext>.
+
+Une alternative consiste à créer des repositories spécifiques pour chaque contexte, sans repository générique. Cette approche rend le choix du contexte explicite, mais peut entraîner la répétition des opérations CRUD. La solution avec TContext conserve la réutilisation du code générique tout en distinguant les deux contextes.
+
+//// Q2 ////
+Le service devrait appeler SaveChangesAsync() après avoir préparé les changements liés à une opération métier. Le repository ajoute, modifie ou supprime les entités ; le service décide quand enregistrer.
+
+Une classe Unit of Work peut centraliser cet appel si plusieurs repositories du même contexte sont utilisés. Elle ne rend toutefois pas atomiques les écritures effectuées dans deux bases distinctes.
+
+//// Q3 ////
+Les avis sont stockés dans MongoDB. Ils ne passent pas par EF Core, DbContext ou DbSet, donc les méthodes génériques EF (GetByIdAsync, Update, Remove, etc.) ne s’appliquent pas directement.
