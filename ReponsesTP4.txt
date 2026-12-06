@@ -11,3 +11,27 @@ Une classe Unit of Work peut centraliser cet appel si plusieurs repositories du 
 
 //// Q3 ////
 Les avis sont stockés dans MongoDB. Ils ne passent pas par EF Core, DbContext ou DbSet, donc les méthodes génériques EF (GetByIdAsync, Update, Remove, etc.) ne s’appliquent pas directement.
+
+//// LINQ requête 4 ////
+Dans la version 1, Skip et Take sont appliqués avant ToListAsync(). Le SQL généré contient OFFSET ... FETCH NEXT ..., donc la base renvoie seulement les résultats de la page demandée.  
+
+Dans la version 2, ToListAsync() est appelé avant Skip et Take. Le SQL ne contient pas OFFSET/FETCH : il récupère tous les films correspondant aux filtres, puis la pagination est faite en mémoire. Cette version transfère donc plus de données. 
+
+ToQueryString() affiche le SQL sans l’exécuter ; c’est ToListAsync() qui déclenche l’accès à la base.
+
+(veuillez voir Dotnet/screenshots/linq_req_1.png et Dotnet/screenshots/linq_req_2.png)
+
+//// Q4 ////
+Rental est stocké dans RentalDbContext et Movie dans CatalogDbContext. Une requête LINQ est traduite par le fournisseur EF Core associé à un seul DbContext. Comme les deux entités appartiennent à deux contextes et deux bases distincts, EF Core ne peut pas traduire leur jointure en une seule requête SQL.
+
+La stratégie retenue utilise deux requêtes : la première récupère les locations du client depuis RentalDbContext et conserve les MovieId et dates ; la seconde récupère en une seule fois les films correspondants depuis CatalogDbContext avec un filtre Contains sur les identifiants. Le service associe ensuite les titres et les dates en mémoire et retourne des RentalHistoryItemVm.
+
+Cette solution évite le problème N+1 : elle ne lance pas une requête catalogue pour chaque location. Elle lance deux requêtes au total, quel que soit le nombre de locations du client. Pour un très grand historique, il faut toutefois surveiller la taille de la liste d'identifiants envoyée au filtre Contains.
+
+//// Q5 ////
+MovieService dépend d'IMovieRepository, qui est enregistré avec la durée de vie Scoped et utilise lui-même CatalogDbContext, également Scoped. Si MovieService est enregistré en Singleton, il pourrait vivre pendant toute l'application alors que ses dépendances ne vivent que pendant une requête. Il s'agit d'une captive dependency : un objet de longue durée capture une dépendance de durée plus courte.
+
+En environnement Development, la validation des scopes du conteneur détecte généralement cette incompatibilité et lève une InvalidOperationException au moment où IMovieService est résolu. Pour reproduire le problème, remplacer temporairement AddScoped<IMovieService, MovieService>() par AddSingleton<IMovieService, MovieService>(), puis lancer `dotnet run -- --sql-demo`, qui résout IMovieService. Après observation de l'erreur, remettre AddScoped.
+
+Le singleton est inadapté ici : les DbContext ne doivent pas être conservés entre plusieurs requêtes web. AddScoped crée MovieService et ses dépendances pour une requête, ce qui aligne leurs durées de vie.
+
